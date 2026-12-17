@@ -1,9 +1,7 @@
 import { useState } from 'react'
 import DashboardLayout from './components/DashboardLayout'
 import Availability from './pages/Booking/Availability'
-import BookingDetails from './pages/Booking/BookingDetails'
 import BookingLanding from './pages/Booking/BookingLanding'
-import Confirmation from './pages/Booking/Confirmation'
 import CallStatus, { CallNotificationBanner } from './pages/Calls/CallStatus'
 import UpcomingCalls from './pages/Calls/UpcomingCalls'
 import Dashboard from './pages/Creator/Dashboard'
@@ -16,35 +14,35 @@ const INITIAL_AVAILABILITY = {
     Monday: {
       enabled: true,
       slots: [
-        { start: '10:00 AM', end: '01:00 PM' },
-        { start: '03:00 PM', end: '06:00 PM' },
+        { start: '10:00 AM', end: '1:00 PM' },
+        { start: '3:00 PM', end: '6:00 PM' },
       ],
     },
     Tuesday: {
       enabled: true,
       slots: [
-        { start: '10:00 AM', end: '01:00 PM' },
-        { start: '03:00 PM', end: '06:00 PM' },
+        { start: '10:00 AM', end: '1:00 PM' },
+        { start: '2:00 PM', end: '6:00 PM' },
       ],
     },
     Wednesday: {
       enabled: true,
-      slots: [{ start: '10:00 AM', end: '06:00 PM' }],
+      slots: [{ start: '10:00 AM', end: '6:00 PM' }],
     },
     Thursday: {
       enabled: true,
       slots: [
-        { start: '10:00 AM', end: '01:00 PM' },
-        { start: '03:00 PM', end: '06:00 PM' },
+        { start: '11:00 AM', end: '1:00 PM' },
+        { start: '2:00 PM', end: '6:00 PM' },
       ],
     },
     Friday: {
       enabled: true,
-      slots: [{ start: '10:00 AM', end: '06:00 PM' }],
+      slots: [{ start: '10:00 AM', end: '4:00 PM' }],
     },
     Saturday: {
       enabled: true,
-      slots: [{ start: '11:00 AM', end: '03:00 PM' }],
+      slots: [{ start: '11:00 AM', end: '2:00 PM' }],
     },
     Sunday: {
       enabled: false,
@@ -66,30 +64,6 @@ const INITIAL_AVAILABILITY = {
     maxDaysAhead: '30 days ahead',
   },
 }
-
-const INITIAL_PACKAGES = [
-  {
-    id: 'pkg-15',
-    title: '15 min Quick Chat',
-    duration: '15 min',
-    audience: 'Fans & Followers',
-    price: 999,
-  },
-  {
-    id: 'pkg-30',
-    title: '30 min 1:1 Video Call',
-    duration: '30 min',
-    audience: 'Fans & Creators',
-    price: 1500,
-  },
-  {
-    id: 'pkg-45',
-    title: '45 min Brand Collab Call',
-    duration: '45 min',
-    audience: 'Brands & Agencies',
-    price: 3500,
-  },
-]
 
 const INITIAL_CALLS = [
   {
@@ -178,7 +152,7 @@ const INITIAL_CALLS = [
 ]
 
 export default function App() {
-  const [view, setView] = useState('landing') // landing | creator-dashboard | booking-landing | availability | booking-details | confirmation | calls
+  const [view, setView] = useState('landing') // landing | creator-dashboard | booking-landing | availability | calls
   const [authOpen, setAuthOpen] = useState(false)
   const [currentUser, setCurrentUser] = useState(null)
 
@@ -186,9 +160,7 @@ export default function App() {
   const [availabilitySaved, setAvailabilitySaved] = useState(false)
   const [availabilityDirty, setAvailabilityDirty] = useState(false)
   const [pendingExternalNav, setPendingExternalNav] = useState(null)
-  const [packages, setPackages] = useState(INITIAL_PACKAGES)
   const [calls, setCalls] = useState(INITIAL_CALLS)
-  const [latestBooking, setLatestBooking] = useState(null)
 
   const [callAlertPhase] = useState('soon') // default | soon | started
   const [bannerDismissed, setBannerDismissed] = useState(false)
@@ -297,14 +269,11 @@ export default function App() {
       <DashboardLayout
         user={currentUser}
         activeSection={
-          view === 'calls'
+          view === 'calls' ||
+          view === 'booking-landing' ||
+          view === 'availability'
             ? 'bookings'
-            : view === 'booking-landing' ||
-                view === 'availability' ||
-                view === 'booking-details' ||
-                view === 'confirmation'
-              ? 'bookings'
-              : 'home'
+            : 'home'
         }
         onNavigate={handleLayoutNavigate}
         onSignOut={() => handleLayoutNavigate('signout')}
@@ -313,8 +282,6 @@ export default function App() {
           <BookingLanding
             availabilitySaved={availabilitySaved}
             onSetupBookings={() => setView('availability')}
-            onOpenCalls={() => setView('calls')}
-            onOpenBookingPage={() => setView('booking-details')}
           />
         )}
 
@@ -322,7 +289,6 @@ export default function App() {
           <Availability
             username={currentUser?.username || 'aanya'}
             availability={availability}
-            packages={packages}
             pendingExternalNav={pendingExternalNav}
             onClearExternalNav={() => setPendingExternalNav(null)}
             onProceedExternalNav={(target) => {
@@ -335,32 +301,7 @@ export default function App() {
               setAvailability(nextAvail)
               setAvailabilitySaved(true)
             }}
-            onSavePackages={(nextPkgs) => setPackages(nextPkgs)}
             onBack={() => setView(availabilitySaved ? 'calls' : 'booking-landing')}
-            onOpenBookingPage={() => setView('booking-details')}
-          />
-        )}
-
-        {view === 'booking-details' && (
-          <BookingDetails
-            user={currentUser}
-            availability={availability}
-            packages={packages}
-            onBack={() => setView('booking-landing')}
-            onConfirmBooking={(newBooking) => {
-              setCalls((prev) => [newBooking, ...prev])
-              setLatestBooking(newBooking)
-              setView('confirmation')
-            }}
-          />
-        )}
-
-        {view === 'confirmation' && (
-          <Confirmation
-            booking={latestBooking}
-            user={currentUser}
-            onViewCalls={() => setView('calls')}
-            onBookAnother={() => setView('booking-details')}
           />
         )}
 

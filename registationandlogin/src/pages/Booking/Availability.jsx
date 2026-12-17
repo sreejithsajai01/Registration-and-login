@@ -42,6 +42,14 @@ const TIME_OPTIONS = [
   '9:30 PM',
 ]
 
+function slotsMatch(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function formatDaySlotsSummary(slots) {
+  return slots.map((s) => `${s.start} – ${s.end}`).join(', ')
+}
+
 function parseTimeMinutes(label) {
   const match = label.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i)
   if (!match) return 0
@@ -123,33 +131,19 @@ function TimeDropdown({
   )
 }
 
-function slotsMatch(a, b) {
-  return JSON.stringify(a) === JSON.stringify(b)
-}
-
-function formatDaySlotsSummary(slots) {
-  return slots.map((s) => `${s.start} – ${s.end}`).join(', ')
-}
-
 export default function Availability({
   username = 'aanya',
   availability,
-  packages,
   pendingExternalNav,
   onClearExternalNav,
   onProceedExternalNav,
   onDirtyChange,
   onSaveAvailability,
-  onSavePackages,
   onBack,
-  onOpenBookingPage,
 }) {
-  const [activeTab, setActiveTab] = useState('availability') // availability | pricing
   const [draft, setDraft] = useState(() => structuredClone(availability))
-  const [draftPackages, setDraftPackages] = useState(() => structuredClone(packages))
   const [saving, setSaving] = useState(false)
   const [toastMsg, setToastMsg] = useState('')
-  const [showPricingTabs, setShowPricingTabs] = useState(false)
 
   const [addingDay, setAddingDay] = useState('')
   const [newSlotStart, setNewSlotStart] = useState('7:00 PM')
@@ -164,11 +158,8 @@ export default function Availability({
   const [unavailNote, setUnavailNote] = useState('')
 
   const [unsavedModalTarget, setUnsavedModalTarget] = useState(null)
-  const [priceErrors, setPriceErrors] = useState({})
 
-  const isDirty =
-    JSON.stringify(draft) !== JSON.stringify(availability) ||
-    JSON.stringify(draftPackages) !== JSON.stringify(packages)
+  const isDirty = JSON.stringify(draft) !== JSON.stringify(availability)
 
   useEffect(() => {
     onDirtyChange?.(isDirty)
@@ -201,7 +192,7 @@ export default function Availability({
         slots:
           current.slots.length > 0
             ? current.slots
-            : [{ start: '10:00 AM', end: '01:00 PM' }],
+            : [{ start: '10:00 AM', end: '1:00 PM' }],
       }
       return next
     })
@@ -262,7 +253,7 @@ export default function Availability({
     updateDraft((next) => {
       next.unavailableDays.push({
         id: `unavail-${Date.now()}`,
-        dayNumRange: label,
+        label,
         shortMonth: 'OCT',
         shortRange:
           sorted.length === 1 ? `${sorted[0]}` : `${sorted[0]}–${sorted[sorted.length - 1]}`,
@@ -281,38 +272,10 @@ export default function Availability({
     })
   }
 
-  const validatePackages = () => {
-    const errs = {}
-    draftPackages.forEach((pkg) => {
-      if (!pkg.price || Number(pkg.price) < 99) {
-        errs[pkg.id] = 'Minimum price is ₹99.'
-      }
-    })
-    setPriceErrors(errs)
-    return Object.keys(errs).length === 0
-  }
-
-  const commitSaveSync = () => {
-    if (!validatePackages()) {
-      setActiveTab('pricing')
-      return false
-    }
-    onSaveAvailability(draft)
-    onSavePackages(draftPackages)
-    onDirtyChange?.(false)
-    return true
-  }
-
   const handleSave = () => {
-    if (!validatePackages()) {
-      setShowPricingTabs(true)
-      setActiveTab('pricing')
-      return
-    }
     setSaving(true)
     setTimeout(() => {
       onSaveAvailability(draft)
-      onSavePackages(draftPackages)
       onDirtyChange?.(false)
       setSaving(false)
       showToast('Changes saved')
@@ -320,17 +283,18 @@ export default function Availability({
   }
 
   const handleNavigationAttempt = (target) => {
-    if (target === 'tab-availability' && activeTab === 'availability') return
-    if (target === 'tab-pricing' && activeTab === 'pricing') return
-
     if (isDirty) {
       setUnsavedModalTarget(target)
       return
     }
     if (target === 'back') onBack()
-    if (target === 'open-booking') onOpenBookingPage()
-    if (target === 'tab-pricing') setActiveTab('pricing')
-    if (target === 'tab-availability') setActiveTab('availability')
+    if (target === 'open-link') {
+      navigator.clipboard?.writeText(`https://creators.app/${username}/calls`)
+      showToast('Booking link copied')
+    }
+    if (target === 'tab-pricing') {
+      showToast('Edit your weekly hours to test unsaved changes')
+    }
   }
 
   const showUnsavedModal = Boolean(unsavedModalTarget || pendingExternalNav)
@@ -342,16 +306,11 @@ export default function Availability({
 
   const confirmLeave = (saveFirst) => {
     if (saveFirst) {
-      const ok = commitSaveSync()
-      if (!ok) {
-        setUnsavedModalTarget(null)
-        onClearExternalNav?.()
-        return
-      }
+      onSaveAvailability(draft)
+      onDirtyChange?.(false)
       showToast('Changes saved')
     } else {
       setDraft(structuredClone(availability))
-      setDraftPackages(structuredClone(packages))
       onDirtyChange?.(false)
     }
 
@@ -365,9 +324,10 @@ export default function Availability({
     }
 
     if (localTarget === 'back') onBack()
-    if (localTarget === 'open-booking') onOpenBookingPage()
-    if (localTarget === 'tab-pricing') setActiveTab('pricing')
-    if (localTarget === 'tab-availability') setActiveTab('availability')
+    if (localTarget === 'open-link') {
+      navigator.clipboard?.writeText(`https://creators.app/${username}/calls`)
+      showToast('Booking link copied')
+    }
   }
 
   const sortedSelectedDates = [...selectedDates].sort((a, b) => a - b)
@@ -390,9 +350,7 @@ export default function Availability({
 
       <div className="booking-top-row" style={{ marginBottom: 16 }}>
         <div>
-          <h1 className="booking-page-title">
-            {showPricingTabs ? 'Availability & pricing' : 'Availability'}
-          </h1>
+          <h1 className="booking-page-title">Availability &amp; pricing</h1>
           <p className="booking-page-subtitle">
             Set when people can book you, and what your calls cost.
           </p>
@@ -417,490 +375,435 @@ export default function Availability({
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
-        <button
-          type="button"
-          className={activeTab === 'availability' ? 'bk-btn-dark' : 'bk-btn-outline'}
-          onClick={() => handleNavigationAttempt('tab-availability')}
-        >
+      <div className="avail-tabs">
+        <button type="button" className="avail-tab active">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="18" rx="2" />
+            <line x1="16" y1="2" x2="16" y2="6" />
+            <line x1="8" y1="2" x2="8" y2="6" />
+            <line x1="3" y1="10" x2="21" y2="10" />
+          </svg>
           Availability
         </button>
         <button
           type="button"
-          className={activeTab === 'pricing' ? 'bk-btn-dark' : 'bk-btn-outline'}
-          onClick={() => {
-            setShowPricingTabs(true)
-            handleNavigationAttempt('tab-pricing')
-          }}
+          className="avail-tab"
+          onClick={() => handleNavigationAttempt('tab-pricing')}
         >
-          ₹ Pricing
+          <span aria-hidden="true">₹</span>
+          Pricing
         </button>
       </div>
 
-      {activeTab === 'availability' ? (
-        <div className="avail-grid">
-          <div>
-            <div className="avail-card">
-              <h2 className="avail-card-title">Weekly hours</h2>
-              <p className="avail-card-desc">
-                Set when you&apos;re free. Fans and brands book from these hours — you approve every request. Brand calls follow your AI agent&apos;s hours while it&apos;s on.
-              </p>
+      <div className="avail-grid">
+        <div>
+          <div className="avail-card">
+            <h2 className="avail-card-title">Weekly hours</h2>
+            <p className="avail-card-desc">
+              Set when you&apos;re free. Fans and brands book from these hours — you approve every request. Brand calls follow your AI agent&apos;s hours while it&apos;s on.
+            </p>
 
-              {DAYS.map((day) => {
-                const dayConfig = draft.weeklyHours[day]
-                const matchingDays = DAYS.filter(
-                  (d) =>
-                    d !== day &&
-                    dayConfig.enabled &&
-                    draft.weeklyHours[d].enabled &&
-                    slotsMatch(draft.weeklyHours[d].slots, dayConfig.slots),
-                )
+            {DAYS.map((day) => {
+              const dayConfig = draft.weeklyHours[day]
+              const matchingDays = DAYS.filter(
+                (d) =>
+                  d !== day &&
+                  dayConfig.enabled &&
+                  draft.weeklyHours[d].enabled &&
+                  slotsMatch(draft.weeklyHours[d].slots, dayConfig.slots),
+              )
 
-                return (
-                  <div key={day} className="avail-day-row">
-                    <div className="avail-day-left">
-                      <input
-                        type="checkbox"
-                        checked={dayConfig.enabled}
-                        aria-label={`Toggle ${day}`}
-                        style={{ width: 16, height: 16, accentColor: '#18181b', cursor: 'pointer' }}
-                        onChange={() => handleToggleDay(day)}
-                      />
-                      <span
-                        className={`avail-day-name${dayConfig.enabled ? '' : ' off'}`}
-                      >
-                        {day}
-                      </span>
-                    </div>
+              return (
+                <div key={day} className="avail-day-row">
+                  <div className="avail-day-left">
+                    <input
+                      type="checkbox"
+                      checked={dayConfig.enabled}
+                      aria-label={`Toggle ${day}`}
+                      style={{ width: 16, height: 16, accentColor: '#18181b', cursor: 'pointer' }}
+                      onChange={() => handleToggleDay(day)}
+                    />
+                    <span
+                      className={`avail-day-name${dayConfig.enabled ? '' : ' off'}`}
+                    >
+                      {day}
+                    </span>
+                  </div>
 
-                    <div className="avail-slots-col">
-                      {dayConfig.enabled ? (
-                        <>
-                          <div className="avail-slot-line">
-                            {dayConfig.slots.map((slot, index) => (
-                              <span key={index} className="avail-slot-pill">
-                                <span>
-                                  {slot.start} – {slot.end}
-                                </span>
-                                {dayConfig.slots.length > 1 && (
-                                  <button
-                                    type="button"
-                                    className="avail-slot-pill-remove"
-                                    title="Remove range"
-                                    onClick={() => handleRemoveSlot(day, index)}
-                                  >
-                                    ×
-                                  </button>
-                                )}
+                  <div className="avail-slots-col">
+                    {dayConfig.enabled ? (
+                      <>
+                        <div className="avail-slot-line">
+                          {dayConfig.slots.map((slot, index) => (
+                            <span key={index} className="avail-slot-pill">
+                              <span>
+                                {slot.start} – {slot.end}
                               </span>
-                            ))}
-                            <button
-                              type="button"
-                              className="avail-icon-btn"
-                              title="Add hours"
-                              onClick={() => {
-                                if (addingDay === day) {
-                                  setAddingDay('')
-                                  setOpenTimeMenu('')
-                                } else {
-                                  setAddingDay(day)
-                                  setNewSlotStart('7:00 PM')
-                                  setNewSlotEnd('9:00 PM')
-                                  setOpenTimeMenu('start')
-                                }
-                              }}
-                            >
-                              +
-                            </button>
-                          </div>
+                              {dayConfig.slots.length > 1 && (
+                                <button
+                                  type="button"
+                                  className="avail-slot-pill-remove"
+                                  title="Remove range"
+                                  onClick={() => handleRemoveSlot(day, index)}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                          <button
+                            type="button"
+                            className="avail-icon-btn"
+                            title="Add hours"
+                            onClick={() => {
+                              if (addingDay === day) {
+                                setAddingDay('')
+                                setOpenTimeMenu('')
+                              } else {
+                                setAddingDay(day)
+                                setNewSlotStart('7:00 PM')
+                                setNewSlotEnd('9:00 PM')
+                                setOpenTimeMenu('start')
+                              }
+                            }}
+                          >
+                            +
+                          </button>
+                        </div>
 
-                          {addingDay === day && (
-                            <div className="avail-slot-line" style={{ marginTop: 6 }}>
-                              <TimeDropdown
-                                value={newSlotStart}
-                                isOpen={openTimeMenu === 'start'}
-                                existingSlots={dayConfig.slots}
-                                ariaLabel={`${day} new start time`}
-                                onToggle={() =>
-                                  setOpenTimeMenu((prev) =>
-                                    prev === 'start' ? '' : 'start',
+                        {addingDay === day && (
+                          <div className="avail-slot-line" style={{ marginTop: 6 }}>
+                            <TimeDropdown
+                              value={newSlotStart}
+                              isOpen={openTimeMenu === 'start'}
+                              existingSlots={dayConfig.slots}
+                              ariaLabel={`${day} new start time`}
+                              onToggle={() =>
+                                setOpenTimeMenu((prev) =>
+                                  prev === 'start' ? '' : 'start',
+                                )
+                              }
+                              onSelect={(val) => {
+                                setNewSlotStart(val)
+                                if (parseTimeMinutes(newSlotEnd) <= parseTimeMinutes(val)) {
+                                  const nextEnd = TIME_OPTIONS.find(
+                                    (t) => parseTimeMinutes(t) > parseTimeMinutes(val),
                                   )
+                                  if (nextEnd) setNewSlotEnd(nextEnd)
                                 }
-                                onSelect={(val) => {
-                                  setNewSlotStart(val)
-                                  if (parseTimeMinutes(newSlotEnd) <= parseTimeMinutes(val)) {
-                                    const nextEnd = TIME_OPTIONS.find(
-                                      (t) => parseTimeMinutes(t) > parseTimeMinutes(val),
-                                    )
-                                    if (nextEnd) setNewSlotEnd(nextEnd)
-                                  }
-                                  setOpenTimeMenu('')
-                                }}
-                              />
-                              <span style={{ color: '#a1a1aa', fontSize: 12 }}>–</span>
-                              <TimeDropdown
-                                value={newSlotEnd}
-                                isOpen={openTimeMenu === 'end'}
-                                existingSlots={dayConfig.slots}
-                                minMinutes={parseTimeMinutes(newSlotStart)}
-                                ariaLabel={`${day} new end time`}
-                                onToggle={() =>
-                                  setOpenTimeMenu((prev) =>
-                                    prev === 'end' ? '' : 'end',
-                                  )
-                                }
-                                onSelect={(val) => {
-                                  setNewSlotEnd(val)
-                                  setOpenTimeMenu('')
-                                }}
-                              />
-                              <button
-                                type="button"
-                                className="bk-btn-dark"
-                                style={{
-                                  width: 26,
-                                  height: 26,
-                                  padding: 0,
-                                  borderRadius: 6,
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'center',
-                                  fontSize: 12,
-                                }}
-                                onClick={() => {
-                                  setOpenTimeMenu('')
-                                  handleConfirmAddSlot(day)
-                                }}
-                              >
-                                ✓
-                              </button>
-                              <button
-                                type="button"
-                                className="avail-icon-btn"
-                                style={{ border: 'none' }}
-                                onClick={() => {
-                                  setOpenTimeMenu('')
-                                  setAddingDay('')
-                                }}
-                              >
-                                ×
-                              </button>
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div className="avail-unavailable-text">Unavailable</div>
-                      )}
-                    </div>
-
-                    <div className="avail-copy-wrap">
-                      <button
-                        type="button"
-                        className="avail-copy-btn"
-                        disabled={!dayConfig.enabled}
-                        style={!dayConfig.enabled ? { opacity: 0.45, cursor: 'default' } : undefined}
-                        onClick={() => dayConfig.enabled && handleOpenCopy(day)}
-                      >
-                        Copy
-                      </button>
-
-                      {copyOpenDay === day && (
-                        <div className="avail-copy-popover">
-                          <div style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 2 }}>
-                            Copy {day}&apos;s hours to
-                          </div>
-                          <div style={{ fontSize: 10, color: '#71717a', marginBottom: 8 }}>
-                            {formatDaySlotsSummary(dayConfig.slots)}
-                          </div>
-
-                          {matchingDays.length > 0 && (
-                            <div
-                              style={{
-                                fontSize: 10,
-                                color: '#71717a',
-                                backgroundColor: '#fafafa',
-                                borderRadius: 6,
-                                padding: '6px 8px',
-                                marginBottom: 8,
+                                setOpenTimeMenu('')
                               }}
-                            >
-                              {matchingDays.map((d) => d.slice(0, 3)).join(', ')} already have these hours.
-                            </div>
-                          )}
-
-                          {DAYS.filter((d) => d !== day).map((target) => {
-                            const alreadySame = matchingDays.includes(target)
-                            const isOff = !draft.weeklyHours[target].enabled
-                            const checked = copyTargets.includes(target)
-                            return (
-                              <label
-                                key={target}
-                                className="avail-copy-check"
-                                style={{
-                                  justifyContent: 'space-between',
-                                  opacity: alreadySame ? 0.5 : 1,
-                                }}
-                              >
-                                <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                                  <input
-                                    type="checkbox"
-                                    disabled={alreadySame}
-                                    checked={checked}
-                                    onChange={() => {
-                                      setCopyTargets((prev) =>
-                                        checked
-                                          ? prev.filter((item) => item !== target)
-                                          : [...prev, target],
-                                      )
-                                    }}
-                                  />
-                                  <span>{target}</span>
-                                </span>
-                                {alreadySame && (
-                                  <span style={{ fontSize: 9.5, color: '#a1a1aa' }}>
-                                    Same hours
-                                  </span>
-                                )}
-                                {!alreadySame && isOff && (
-                                  <span style={{ fontSize: 9.5, color: '#71717a' }}>
-                                    Turns it on
-                                  </span>
-                                )}
-                              </label>
-                            )
-                          })}
-
-                          <div style={{ fontSize: 9.5, color: '#a1a1aa', margin: '8px 0 10px' }}>
-                            Replaces the hours on the days you pick.
-                          </div>
-
-                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                            <button
-                              type="button"
-                              className="bk-btn-outline"
-                              style={{ padding: '5px 10px', fontSize: 11 }}
-                              onClick={() => setCopyOpenDay('')}
-                            >
-                              Cancel
-                            </button>
+                            />
+                            <span style={{ color: '#a1a1aa', fontSize: 12 }}>–</span>
+                            <TimeDropdown
+                              value={newSlotEnd}
+                              isOpen={openTimeMenu === 'end'}
+                              existingSlots={dayConfig.slots}
+                              minMinutes={parseTimeMinutes(newSlotStart)}
+                              ariaLabel={`${day} new end time`}
+                              onToggle={() =>
+                                setOpenTimeMenu((prev) =>
+                                  prev === 'end' ? '' : 'end',
+                                )
+                              }
+                              onSelect={(val) => {
+                                setNewSlotEnd(val)
+                                setOpenTimeMenu('')
+                              }}
+                            />
                             <button
                               type="button"
                               className="bk-btn-dark"
-                              style={{ padding: '5px 10px', fontSize: 11 }}
-                              disabled={copyTargets.length === 0}
-                              onClick={() => handleApplyCopy(day)}
+                              style={{
+                                width: 26,
+                                height: 26,
+                                padding: 0,
+                                borderRadius: 6,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                fontSize: 12,
+                              }}
+                              onClick={() => {
+                                setOpenTimeMenu('')
+                                handleConfirmAddSlot(day)
+                              }}
                             >
-                              Copy to {copyTargets.length || ''} days
+                              ✓
+                            </button>
+                            <button
+                              type="button"
+                              className="avail-icon-btn"
+                              style={{ border: 'none' }}
+                              onClick={() => {
+                                setOpenTimeMenu('')
+                                setAddingDay('')
+                              }}
+                            >
+                              ×
                             </button>
                           </div>
-                        </div>
-                      )}
-                    </div>
+                        )}
+                      </>
+                    ) : (
+                      <div className="avail-unavailable-text">Unavailable</div>
+                    )}
                   </div>
-                )
-              })}
 
-              <div className="avail-info-note">
-                <span aria-hidden="true">🛡</span>
-                <span>
-                  Changes to your hours only apply to new bookings — calls already booked won&apos;t change. Every request needs your approval, and unanswered requests expire after 48h or 2h before the call.
-                </span>
-              </div>
+                  <div className="avail-copy-wrap">
+                    <button
+                      type="button"
+                      className="avail-copy-btn"
+                      disabled={!dayConfig.enabled}
+                      style={!dayConfig.enabled ? { opacity: 0.45, cursor: 'default' } : undefined}
+                      onClick={() => dayConfig.enabled && handleOpenCopy(day)}
+                    >
+                      Copy
+                    </button>
+
+                    {copyOpenDay === day && (
+                      <div className="avail-copy-popover">
+                        <div style={{ fontSize: 11.5, fontWeight: 700, marginBottom: 2 }}>
+                          Copy {day}&apos;s hours to
+                        </div>
+                        <div style={{ fontSize: 10, color: '#71717a', marginBottom: 8 }}>
+                          {formatDaySlotsSummary(dayConfig.slots)}
+                        </div>
+
+                        {matchingDays.length > 0 && (
+                          <div
+                            style={{
+                              fontSize: 10,
+                              color: '#71717a',
+                              backgroundColor: '#fafafa',
+                              borderRadius: 6,
+                              padding: '6px 8px',
+                              marginBottom: 8,
+                            }}
+                          >
+                            {matchingDays.map((d) => d.slice(0, 3)).join(', ')} already have these hours.
+                          </div>
+                        )}
+
+                        {DAYS.filter((d) => d !== day).map((target) => {
+                          const alreadySame = matchingDays.includes(target)
+                          const isOff = !draft.weeklyHours[target].enabled
+                          const checked = copyTargets.includes(target)
+                          return (
+                            <label
+                              key={target}
+                              className="avail-copy-check"
+                              style={{
+                                justifyContent: 'space-between',
+                                opacity: alreadySame ? 0.5 : 1,
+                              }}
+                            >
+                              <span style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                                <input
+                                  type="checkbox"
+                                  disabled={alreadySame}
+                                  checked={checked}
+                                  onChange={() => {
+                                    setCopyTargets((prev) =>
+                                      checked
+                                        ? prev.filter((item) => item !== target)
+                                        : [...prev, target],
+                                    )
+                                  }}
+                                />
+                                <span>{target}</span>
+                              </span>
+                              {alreadySame && (
+                                <span style={{ fontSize: 9.5, color: '#a1a1aa' }}>
+                                  Same hours
+                                </span>
+                              )}
+                              {!alreadySame && isOff && (
+                                <span style={{ fontSize: 9.5, color: '#71717a' }}>
+                                  Turns it on
+                                </span>
+                              )}
+                            </label>
+                          )
+                        })}
+
+                        <div style={{ fontSize: 9.5, color: '#a1a1aa', margin: '8px 0 10px' }}>
+                          Replaces the hours on the days you pick.
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="bk-btn-outline"
+                            style={{ padding: '5px 10px', fontSize: 11 }}
+                            onClick={() => setCopyOpenDay('')}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            className="bk-btn-dark"
+                            style={{ padding: '5px 10px', fontSize: 11 }}
+                            disabled={copyTargets.length === 0}
+                            onClick={() => handleApplyCopy(day)}
+                          >
+                            Copy to {copyTargets.length || ''} days
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+
+            <div className="avail-info-note">
+              <span aria-hidden="true">🛡</span>
+              <span>
+                Changes to your hours only apply to new bookings — calls already booked won&apos;t change. Every request needs your approval, and unanswered requests expire after 48h or 2h before the call.
+              </span>
             </div>
           </div>
+        </div>
 
-          <div>
-            <div className="avail-card">
-              <h2 className="avail-card-title">Unavailable days</h2>
-              <p className="avail-card-desc">
-                No one can book you on these days. If your AI agent is on, it still takes brand calls.
-              </p>
+        <div>
+          <div className="avail-card">
+            <h2 className="avail-card-title">Unavailable days</h2>
+            <p className="avail-card-desc">
+              No one can book you on these days. If your AI agent is on, it still takes brand calls.
+            </p>
 
-              {draft.unavailableDays.map((item) => (
-                <div key={item.id} className="avail-unavail-chip">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ textAlign: 'center', minWidth: 34 }}>
-                      <div style={{ fontSize: 8.5, fontWeight: 700, color: '#71717a' }}>
-                        {item.shortMonth || 'OCT'}
-                      </div>
-                      <div style={{ fontSize: 12, fontWeight: 700 }}>
-                        {item.shortRange || item.label}
-                      </div>
+            {draft.unavailableDays.map((item) => (
+              <div key={item.id} className="avail-unavail-chip">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ textAlign: 'center', minWidth: 34 }}>
+                    <div style={{ fontSize: 8.5, fontWeight: 700, color: '#71717a' }}>
+                      {item.shortMonth || 'OCT'}
                     </div>
-                    <div>
-                      <div style={{ fontWeight: 600 }}>{item.reason}</div>
-                      <div style={{ color: '#71717a', fontSize: 10 }}>
-                        Unavailable all day
-                      </div>
+                    <div style={{ fontSize: 12, fontWeight: 700 }}>
+                      {item.shortRange || item.label}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="avail-icon-btn"
-                    aria-label={`Remove ${item.label || item.reason}`}
-                    onClick={() => handleRemoveUnavailable(item.id)}
-                  >
-                    ×
-                  </button>
+                  <div>
+                    <div style={{ fontWeight: 600 }}>{item.reason}</div>
+                    <div style={{ color: '#71717a', fontSize: 10 }}>
+                      Unavailable all day
+                    </div>
+                  </div>
                 </div>
-              ))}
-
-              <button
-                type="button"
-                className="bk-btn-outline"
-                style={{ width: '100%', marginTop: 4 }}
-                onClick={() => setUnavailModalOpen(true)}
-              >
-                Add unavailable days
-              </button>
-            </div>
-
-            <div className="avail-card">
-              <h2 className="avail-card-title">Booking rules</h2>
-              <p className="avail-card-desc">Recommended settings — most creators keep these.</p>
-
-              <div className="avail-rule-row">
-                <span>Break between calls</span>
-                <select
-                  className="avail-select"
-                  value={draft.rules.breakMinutes}
-                  onChange={(e) =>
-                    updateDraft((next) => {
-                      next.rules.breakMinutes = e.target.value
-                      return next
-                    })
-                  }
+                <button
+                  type="button"
+                  className="avail-icon-btn"
+                  aria-label={`Remove ${item.label || item.reason}`}
+                  onClick={() => handleRemoveUnavailable(item.id)}
                 >
-                  <option value="No break">No break</option>
-                  <option value="15 min">15 min</option>
-                  <option value="30 min">30 min</option>
-                </select>
+                  ×
+                </button>
               </div>
+            ))}
 
-              <div className="avail-rule-row">
-                <span>Notice before a booking</span>
-                <select
-                  className="avail-select"
-                  value={draft.rules.noticeHours}
-                  onChange={(e) =>
-                    updateDraft((next) => {
-                      next.rules.noticeHours = e.target.value
-                      return next
-                    })
-                  }
-                >
-                  <option value="1 hour">1 hour</option>
-                  <option value="12 hours">12 hours</option>
-                  <option value="24 hours">24 hours</option>
-                  <option value="48 hours">48 hours</option>
-                </select>
-              </div>
+            <button
+              type="button"
+              className="bk-btn-outline"
+              style={{ width: '100%', marginTop: 4 }}
+              onClick={() => setUnavailModalOpen(true)}
+            >
+              Add unavailable days
+            </button>
+          </div>
 
-              <div className="avail-rule-row">
-                <span>Book up to</span>
-                <select
-                  className="avail-select"
-                  value={draft.rules.maxDaysAhead}
-                  onChange={(e) =>
-                    updateDraft((next) => {
-                      next.rules.maxDaysAhead = e.target.value
-                      return next
-                    })
-                  }
-                >
-                  <option value="14 days ahead">14 days ahead</option>
-                  <option value="30 days ahead">30 days ahead</option>
-                  <option value="60 days ahead">60 days ahead</option>
-                </select>
-              </div>
+          <div className="avail-card">
+            <h2 className="avail-card-title">Booking rules</h2>
+            <p className="avail-card-desc">Recommended settings — most creators keep these.</p>
 
-              <button
-                type="button"
-                className="avail-copy-btn"
-                style={{ padding: '4px 0 0', fontWeight: 500 }}
-                onClick={() =>
+            <div className="avail-rule-row">
+              <span>Break between calls</span>
+              <select
+                className="avail-select"
+                value={draft.rules.breakMinutes}
+                onChange={(e) =>
                   updateDraft((next) => {
-                    next.rules = {
-                      breakMinutes: '15 min',
-                      noticeHours: '24 hours',
-                      maxDaysAhead: '30 days ahead',
-                    }
+                    next.rules.breakMinutes = e.target.value
                     return next
                   })
                 }
               >
-                Reset to recommended
-              </button>
+                <option value="No break">No break</option>
+                <option value="15 min">15 min</option>
+                <option value="30 min">30 min</option>
+              </select>
             </div>
 
-            <div className="avail-card" style={{ marginBottom: 0 }}>
-              <h2 className="avail-card-title">Barter collaborations</h2>
-              <p className="avail-card-desc" style={{ marginBottom: 10 }}>
-                Whether brands can offer you a product-exchange deal instead of a paid one — based on your Instagram follower count.
-              </p>
-              <div style={{ fontSize: 11, fontWeight: 600, color: '#18181b', marginBottom: 6 }}>
-                ● Available to you — under 10,000 Instagram followers
-              </div>
-              <p style={{ margin: 0, fontSize: 10.5, color: '#71717a', lineHeight: 1.45 }}>
-                AI never takes a barter call, even if your AI agent is on. You&apos;ll handle those yourself.
-              </p>
+            <div className="avail-rule-row">
+              <span>Notice before a booking</span>
+              <select
+                className="avail-select"
+                value={draft.rules.noticeHours}
+                onChange={(e) =>
+                  updateDraft((next) => {
+                    next.rules.noticeHours = e.target.value
+                    return next
+                  })
+                }
+              >
+                <option value="1 hour">1 hour</option>
+                <option value="12 hours">12 hours</option>
+                <option value="24 hours">24 hours</option>
+                <option value="48 hours">48 hours</option>
+              </select>
             </div>
+
+            <div className="avail-rule-row">
+              <span>Book up to</span>
+              <select
+                className="avail-select"
+                value={draft.rules.maxDaysAhead}
+                onChange={(e) =>
+                  updateDraft((next) => {
+                    next.rules.maxDaysAhead = e.target.value
+                    return next
+                  })
+                }
+              >
+                <option value="14 days ahead">14 days ahead</option>
+                <option value="30 days ahead">30 days ahead</option>
+                <option value="60 days ahead">60 days ahead</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              className="avail-copy-btn"
+              style={{ padding: '4px 0 0', fontWeight: 500 }}
+              onClick={() =>
+                updateDraft((next) => {
+                  next.rules = {
+                    breakMinutes: '15 min',
+                    noticeHours: '24 hours',
+                    maxDaysAhead: '30 days ahead',
+                  }
+                  return next
+                })
+              }
+            >
+              Reset to recommended
+            </button>
+          </div>
+
+          <div className="avail-card" style={{ marginBottom: 0 }}>
+            <h2 className="avail-card-title">Barter collaborations</h2>
+            <p className="avail-card-desc" style={{ marginBottom: 10 }}>
+              Whether brands can offer you a product-exchange deal instead of a paid one — based on your Instagram follower count.
+            </p>
+            <div style={{ fontSize: 11, fontWeight: 600, color: '#18181b', marginBottom: 6 }}>
+              ● Available to you — under 10,000 Instagram followers
+            </div>
+            <p style={{ margin: 0, fontSize: 10.5, color: '#71717a', lineHeight: 1.45 }}>
+              AI never takes a barter call, even if your AI agent is on. You&apos;ll handle those yourself.
+            </p>
           </div>
         </div>
-      ) : (
-        <div className="avail-card" style={{ maxWidth: 640 }}>
-          <h2 className="avail-card-title">Call pricing</h2>
-          <p className="avail-card-desc">
-            Set rates for fan 1:1 calls and brand collaboration calls.
-          </p>
-
-          {draftPackages.map((pkg, idx) => (
-            <div
-              key={pkg.id}
-              style={{
-                padding: '12px 0',
-                borderTop: idx > 0 ? '1px solid #f4f4f5' : 'none',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 14,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600 }}>{pkg.title}</div>
-                <div style={{ fontSize: 11.5, color: '#71717a' }}>
-                  {pkg.duration} · {pkg.audience}
-                </div>
-              </div>
-
-              <div style={{ minWidth: 140 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <span style={{ fontSize: 12.5, color: '#71717a' }}>₹</span>
-                  <input
-                    type="number"
-                    min={99}
-                    className="bk-input"
-                    style={{ width: 110 }}
-                    value={pkg.price}
-                    onChange={(e) => {
-                      const val = e.target.value
-                      setDraftPackages((prev) =>
-                        prev.map((item) =>
-                          item.id === pkg.id ? { ...item, price: Number(val) || 0 } : item,
-                        ),
-                      )
-                    }}
-                  />
-                </div>
-                {priceErrors[pkg.id] && (
-                  <p className="bk-error">{priceErrors[pkg.id]}</p>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+      </div>
 
       <div className="avail-floating-share">
         <div className="avail-floating-pill">
@@ -925,7 +828,7 @@ export default function Availability({
             type="button"
             className="bk-btn-dark"
             style={{ padding: '5px 11px', fontSize: 11 }}
-            onClick={() => handleNavigationAttempt('open-booking')}
+            onClick={() => handleNavigationAttempt('open-link')}
           >
             ↗ Open
           </button>
