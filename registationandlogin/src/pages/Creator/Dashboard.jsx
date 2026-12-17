@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import './DashboardPage.css'
+import './Dashboard.css'
 
 const COLOR_THEMES = [
   {
@@ -47,11 +47,10 @@ function TileImageIcon() {
   )
 }
 
-export default function DashboardPage({ user, onBackToLanding }) {
+export default function Dashboard({ user, onGoToBooking }) {
   const [selectedColorId, setSelectedColorId] = useState('purple')
   const [selectedFontId, setSelectedFontId] = useState('geist')
   const [feedFilter, setFeedFilter] = useState('all')
-  const [completionMessage, setCompletionMessage] = useState('')
 
   const activeTheme =
     COLOR_THEMES.find((theme) => theme.id === selectedColorId) || COLOR_THEMES[0]
@@ -343,9 +342,11 @@ export default function DashboardPage({ user, onBackToLanding }) {
                 type="button"
                 className="dash-complete-btn"
                 onClick={() =>
-                  setCompletionMessage(
-                    `Website published at creators.app/${displayUsername} with ${activeTheme.label} theme and ${activeFont.label} font.`,
-                  )
+                  onGoToBooking({
+                    color: activeTheme,
+                    font: activeFont,
+                    published: true,
+                  })
                 }
               >
                 Complete Building the Website
@@ -354,27 +355,16 @@ export default function DashboardPage({ user, onBackToLanding }) {
                 type="button"
                 className="dash-skip-btn"
                 onClick={() =>
-                  setCompletionMessage(
-                    `Saved draft for creators.app/${displayUsername}. You can customize your site anytime from your dashboard.`,
-                  )
+                  onGoToBooking({
+                    color: activeTheme,
+                    font: activeFont,
+                    published: false,
+                  })
                 }
               >
                 Skip to Dashboard
               </button>
             </div>
-
-            {completionMessage && (
-              <div className="dash-status-banner" role="status">
-                <span>{completionMessage}</span>
-                <button
-                  type="button"
-                  className="dash-home-link"
-                  onClick={onBackToLanding}
-                >
-                  Back to Landing Page
-                </button>
-              </div>
-            )}
           </div>
 
           <aside className="dash-sidebar">
